@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>30분 국도 투어 사이클</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --flat: #10b981;
+      --gentle: #f59e0b;
+      --moderate: #ef4444;
+      --downhill: #38bdf8;
+      --signal-red: #dc2626;
+      --signal-yellow: #eab308;
+      --signal-green: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 상단 헤더 */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: rgba(30, 41, 59, 0.9);
+      border-bottom: 1px solid #334155;
+      z-index: 10;
+    }
+
+    .timer-box {
+      font-size: 1.25rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.5px;
+    }
+
+    .header-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-sm {
+      background: #334155;
+      color: var(--text);
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-sm:active { opacity: 0.7; }
+    .btn-sm.active { background: #2563eb; }
+
+    /* 고도 그래프 영역 */
+    .profile-wrap {
+      padding: 10px 16px 6px;
+      background: #0f172a;
+    }
+
+    .profile-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    #elevationSvg {
+      width: 100%;
+      height: 68px;
+      background: #162032;
+      border-radius: 10px;
+      display: block;
+    }
+
+    /* 메인 영역 */
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 16px 16px;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    /* 시작 화면 / 완료 화면 */
+    .panel {
+      flex: 1;
+      background: var(--card);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow-y: auto;
+    }
+
+    .course-summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .stat-box {
+      background: #0f172a;
+      padding: 12px 8px;
+      border-radius: 12px;
+      text-align: center;
+    }
+    .stat-label { font-size: 0.75rem; color: var(--muted); }
+    .stat-val { font-size: 1.15rem; font-weight: 700; margin-top: 4px; }
+
+    .segment-list {
+      flex: 1;
+      overflow-y: auto;
+      background: #0f172a;
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 14px;
+      font-size: 0.85rem;
+    }
+
+    .seg-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-bottom: 1px solid #1e293b;
+      align-items: center;
+    }
+    .seg-row:last-child { border-bottom: none; }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      background: #0f172a;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 14px;
+      background: #2563eb;
+      color: white;
+      font-size: 1.15rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary:active { transform: scale(0.98); }
+
+    .btn-secondary {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #475569;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--text);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+
+    /* 주행 중 대형 터치 카드 */
+    #rideCard {
+      flex: 1;
+      background: var(--card);
+      border-radius: 22px;
+      border: 3px solid var(--flat);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.1s ease, border-color 0.25s ease, background-color 0.25s ease;
+    }
+
+    #rideCard:active {
+      transform: scale(0.985);
+    }
+
+    #rideCard.cooldown {
+      opacity: 0.75;
+    }
+
+    .terrain-badge {
+      display: inline-block;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #0f172a;
+      background: var(--flat);
+    }
+
+    .metrics-grid {
+      display: flex;
+      width: 100%;
+      justify-content: space-around;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.65);
+      border-radius: 16px;
+      padding: 14px 10px;
+      margin: 8px 0;
+    }
+
+    .metric-item .label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .metric-item .value {
+      font-size: 2.3rem;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+    .metric-item .unit {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-left: 2px;
+    }
+
+    .target-odo-box {
+      margin: 6px 0;
+    }
+    .target-odo-label {
+      font-size: 0.95rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .target-odo-value {
+      font-size: 3.6rem;
+      font-weight: 900;
+      letter-spacing: -1px;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      line-height: 1.1;
+      margin: 4px 0;
+    }
+    .target-odo-sub {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+
+    .next-preview {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.5);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .tap-hint {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #93c5fd;
+      padding-top: 6px;
+    }
+
+    /* 신호등 대기 상태 */
+    .signal-lights {
+      display: flex;
+      gap: 16px;
+      background: #020617;
+      padding: 14px 22px;
+      border-radius: 999px;
+      border: 2px solid #334155;
+    }
+    .light {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #1e293b;
+      transition: all 0.2s;
+    }
+    .light.red.on { background: var(--signal-red); box-shadow: 0 0 22px var(--signal-red); }
+    .light.yellow.on { background: var(--signal-yellow); box-shadow: 0 0 22px var(--signal-yellow); }
+    .light.green.on { background: var(--signal-green); box-shadow: 0 0 22px var(--signal-green); }
+
+    .signal-countdown {
+      font-size: 4rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      margin: 8px 0;
+    }
+
+    .signal-tip {
+      font-size: 1.05rem;
+      line-height: 1.5;
+      color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.7);
+      padding: 14px 16px;
+      border-radius: 14px;
+      width: 100%;
+    }
+
+    .footer-bar {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="timer-box" id="totalTimer">00:00</div>
+    <div class="header-controls">
+      <button class="btn-sm active" id="btnSound">🔊 음성 ON</button>
+      <button class="btn-sm hidden" id="btnPause">⏸ 일시정지</button>
+      <button class="btn-sm hidden" id="btnReset">↺ 처음으로</button>
+    </div>
+  </header>
+
+  <div class="profile-wrap">
+    <div class="profile-meta">
+      <span id="progressText">코스 준비 완료</span>
+      <span id="totalDistText">총 0.00 km</span>
+    </div>
+    <svg id="elevationSvg" viewBox="0 0 360 68" preserveAspectRatio="none"></svg>
+  </div>
+
+  <main>
+    <!-- 1. 시작 화면 -->
+    <section id="setupScreen" class="panel">
+      <div>
+        <h2 style="margin:0 0 4px 0; font-size:1.3rem;">🛣️ 30분 국도 투어 랜덤 코스</h2>
+        <p style="margin:0; font-size:0.85rem; color:var(--muted);">
+          80 RPM 2분 = 680m 기준 · 무릎 안전 토크 밴드(Lv.3~8)
+        </p>
+
+        <div class="course-summary">
+          <div class="stat-box">
+            <div class="stat-label">예상 시간</div>
+            <div class="stat-val" id="sumTime">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">총 목표 거리</div>
+            <div class="stat-val" id="sumDist">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">구간 / 신호</div>
+            <div class="stat-val" id="sumSegs">-</div>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <span>🌫️ 안개 모드 (주행 중 다음 구간 숨김)</span>
+          <input type="checkbox" id="fogModeCheck" style="width:20px; height:20px;" />
+        </label>
+
+        <div class="segment-list" id="previewList"></div>
+      </div>
+
+      <div>
+        <button class="btn-secondary" id="btnRegen">🎲 다른 랜덤 코스 뽑기</button>
+        <button class="btn-primary" id="btnStart">🚴 라이딩 시작</button>
+      </div>
+    </section>
+
+    <!-- 2. 주행 화면 -->
+    <section id="rideScreen" class="hidden" style="flex:1; display:flex; flex-direction:column; gap:10px;">
+      <div id="rideCard">
+        <!-- 일반 주행 콘텐츠 -->
+        <div id="ridingContent" style="width:100%; height:100%; display:flex; flex-direction:column; justify-content:space-between; align-items:center;">
+          <div class="terrain-badge" id="terrainBadge">평지</div>
+
+          <div class="metrics-grid">
+            <div class="metric-item">
+              <div class="label">권장 저항</div>
+              <div class="value"><span id="curLevel">6</span><span class="unit">Lv</span></div>
+            </div>
+            <div style="width:1px; height:44px; background:#334155;"></div>
+            <div class="metric-item">
+              <div class="label">목표 케이던스</div>
+              <div class="value"><span id="curRpm">80</span><span class="unit">RPM</span></div>
+            </div>
+          </div>
+
+          <div class="target-odo-box">
+            <div class="target-odo-label">계기판 목표 거리</div>
+            <div class="target-odo-value"><span id="targetOdo">0.00</span> <span style="font-size:1.5rem; font-weight:700; color:var(--muted);">km</span></div>
+            <div class="target-odo-sub" id="segInfo">이번 구간 +0.68 km (약 2분)</div>
+          </div>
+
+          <div class="next-preview" id="nextPreview">다음 구간: -</div>
+
+          <div class="tap-hint" id="tapHint">목표 거리 도달 시 화면 아무 곳이나 터치 ▶</div>
+        </div>
+
+        <!-- 신호 대기 콘텐츠 -->
+        <div id="signalContent" class="hidden" style="width:100%; height:100%; display:flex; flex-direction:column; justify-content:space-between; align-items:center;">
+          <div style="font-size:1.2rem; font-weight:800; color:#fca5a5;">🚦 국도 교차로 신호 대기</div>
+
+          <div class="signal-lights">
+            <div class="light red" id="lightRed"></div>
+            <div class="light yellow" id="lightYellow"></div>
+            <div class="light green" id="lightGreen"></div>
+          </div>
+
+          <div class="signal-countdown" id="signalTimer">45초</div>
+
+          <div class="signal-tip" id="signalTip">
+            물 한 모금 마시고 안장에서 엉덩이를 잠깐 떼어주세요.
+          </div>
+
+          <div class="tap-hint" style="color:#fca5a5;">대기 건너뛰려면 화면 터치 ▶</div>
+        </div>
+      </div>
+
+      <div class="footer-bar">
+        <button class="btn-sm" id="btnPrev" style="flex:1; padding:12px;">◀ 이전 구간 (오터치 복구)</button>
+      </div>
+    </section>
+
+    <!-- 3. 완주 화면 -->
+    <section id="finishScreen" class="panel hidden" style="justify-content:center; align-items:center; text-align:center;">
+      <div style="font-size:3.5rem; margin-bottom:10px;">🏁</div>
+      <h2 style="margin:0 0 8px 0; font-size:1.6rem;">30분 국도 투어 완주!</h2>
+      <p style="color:var(--muted); margin:0 0 20px 0;">수고하셨습니다. 마무리 스트레칭을 해주세요.</p>
+
+      <div class="course-summary" style="width:100%; margin-bottom:24px;">
+        <div class="stat-box">
+          <div class="stat-label">실제 소요 시간</div>
+          <div class="stat-val" id="finTime">-</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">총 주행 거리</div>
+          <div class="stat-val" id="finDist">-</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">신호 정차</div>
+          <div class="stat-val" id="finStops">-</div>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="btnRestart">새로운 코스로 다시 준비</button>
+    </section>
+  </main>
+
+  <script>
+    // ====== 1. 자전거 물리 보정 & 지형 정의 ======
+    // 80 RPM * 2분 = 680m => 1회전당 4.25m
+    const METERS_PER_REV = 680 / (80 * 2); // 4.25
+
+    const TERRAINS = {
+      flat: {
+        id: 'flat',
+        name: '평지 주행',
+        short: '평지',
+        level: 6,
+        rpm: 80,
+        color: '#10b981',
+        slope: 0
+      },
+      gentle: {
+        id: 'gentle',
+        name: '얕은 오르막',
+        short: '얕은 경사',
+        level: 7,
+        rpm: 75,
+        color: '#f59e0b',
+        slope: 1
+      },
+      moderate: {
+        id: 'moderate',
+        name: '중간 경사',
+        short: '중간 경사',
+        level: 8,
+        rpm: 70,
+        color: '#ef4444',
+        slope: 2.2
+      },
+      downhill: {
+        id: 'downhill',
+        name: '내리막 (회복)',
+        short: '내리막',
+        level: 3,
+        rpm: 90,
+        color: '#38bdf8',
+        slope: -1.6
+      }
+    };
+
+    // ====== 2. 상태 변수 ======
+    let course = [];
+    let currentIdx = 0;
+    let isRiding = false;
+    let isPaused = false;
+    let isSignalActive = false;
+    let soundEnabled = true;
+    let fogMode = false;
+    let tapCooldown = false;
+
+    let elapsedSec = 0;
+    let mainInterval = null;
+    let signalInterval = null;
+    let signalRemaining = 0;
+    let redStopsCount = 0;
+
+    let audioCtx = null;
+    let wakeLock = null;
+
+    // DOM 요소
+    const el = (id) => document.getElementById(id);
+
+    // ====== 3. 국도 랜덤 코스 생성기 (약 30분 목표) ======
+    function generateNationalRoadCourse() {
+      const segs = [];
+      let totalMin = 0;
+      let cumDistKm = 0;
+
+      // 헬퍼: 구간 추가 (거리는 0.05km 단위로 깔끔하게 반올림)
+      function addRideSegment(typeKey, minutes) {
+        const t = TERRAINS[typeKey];
+        const rawMeters = t.rpm * METERS_PER_REV * minutes;
+        const distKm = Math.max(0.25, Math.round(rawMeters / 50) * 0.05);
+        const actualMin = (distKm * 1000) / (t.rpm * METERS_PER_REV);
+        cumDistKm = +(cumDistKm + distKm).toFixed(2);
+        totalMin += actualMin;
+
+        segs.push({
+          kind: 'ride',
+          type: typeKey,
+          name: t.name,
+          short: t.short,
+          level: t.level,
+          rpm: t.rpm,
+          color: t.color,
+          slope: t.slope,
+          distKm: distKm,
+          cumDistKm: cumDistKm,
+          estMin: actualMin
+        });
+      }
+
+      function addSignal() {
+        // 신호등 체크포인트 (빨간불 걸릴 경우 평균 40초 휴식 가정)
+        totalMin += 0.65;
+        segs.push({
+          kind: 'signal',
+          name: '국도 교차로 신호',
+          cumDistKm: cumDistKm,
+          estMin: 0.65
+        });
+      }
+
+      // 1) 워밍업 평지 (2.5분)
+      addRideSegment('flat', 2.5);
+
+      // 2) 메인 국도 구간 (~25분까지 채우기, 10분/20분 부근에 교차로 배치)
+      let lastType = 'flat';
+      let signal1Added = false;
+      let signal2Added = false;
+
+      // 자연스러운 국도 지형 전이 확률표
+      const transitions = {
+        flat:     ['gentle', 'gentle', 'flat', 'moderate', 'downhill'],
+        gentle:   ['moderate', 'flat', 'downhill', 'flat'],
+        moderate: ['downhill', 'downhill', 'flat', 'gentle'],
+        downhill: ['flat', 'flat', 'gentle']
+      };
+
+      while (totalMin < 27.2) {
+        // 약 9~11분 경과 시 첫 번째 교차로
+        if (!signal1Added && totalMin >= 9.0 && lastType !== 'moderate') {
+          addSignal();
+          signal1Added = true;
+          // 신호 후엔 평지나 얕은 경사로 출발
+          addRideSegment('flat', 2.0);
+          lastType = 'flat';
+          continue;
+        }
+        // 약 19~21분 경과 시 두 번째 교차로
+        if (!signal2Added && totalMin >= 18.5 && lastType !== 'moderate') {
+          addSignal();
+          signal2Added = true;
+          addRideSegment('flat', 2.0);
+          lastType = 'flat';
+          continue;
+        }
+
+        const candidates = transitions[lastType];
+        const nextType = candidates[Math.floor(Math.random() * candidates.length)];
+
+        // 지형별 적절한 지속 시간 (국도 느낌: 1.5 ~ 3.5분)
+        let dur = 2.0;
+        if (nextType === 'flat') dur = 2.0 + Math.random() * 1.5;        // 2.0 ~ 3.5분
+        else if (nextType === 'gentle') dur = 1.8 + Math.random() * 1.2; // 1.8 ~ 3.0분
+        else if (nextType === 'moderate') dur = 1.5 + Math.random() * 0.8; // 1.5 ~ 2.3분
+        else if (nextType === 'downhill') dur = 1.5 + Math.random() * 1.0; // 1.5 ~ 2.5분
+
+        // 남은 시간이 적으면 맞춤
+        if (totalMin + dur > 28.0) {
+          dur = Math.max(1.2, 28.0 - totalMin);
+        }
+
+        addRideSegment(nextType, dur);
+        lastType = nextType;
+      }
+
+      // 3) 쿨다운 마무리 (내리막 또는 평지 2분)
+      addRideSegment('flat', 2.0);
+
+      course = segs;
+      renderSetupUI();
+      drawElevationProfile();
+    }
+
+    // ====== 4. UI 렌더링 ======
+    function renderSetupUI() {
+      const rideSegs = course.filter(s => s.kind === 'ride');
+      const sigSegs = course.filter(s => s.kind === 'signal');
+      const totalMin = Math.round(course.reduce((acc, s) => acc + s.estMin, 0));
+      const totalDist = rideSegs[rideSegs.length - 1].cumDistKm.toFixed(2);
+
+      el('sumTime').textContent = `약 ${totalMin}분`;
+      el('sumDist').textContent = `${totalDist} km`;
+      el('sumSegs').textContent = `${rideSegs.length}구간 · ${sigSegs.length}신호`;
+      el('totalDistText').textContent = `총 ${totalDist} km`;
+      el('progressText').textContent = `코스 준비 완료 (${rideSegs.length}구간)`;
+
+      const list = el('previewList');
+      list.innerHTML = '';
+      let num = 1;
+      course.forEach((s) => {
+        const row = document.createElement('div');
+        row.className = 'seg-row';
+        if (s.kind === 'signal') {
+          row.innerHTML = `
+            <span style="color:#f87171; font-weight:700;">🚦 교차로 신호등 (복불복)</span>
+            <span style="color:var(--muted);">${s.cumDistKm.toFixed(2)} km 지점</span>
+          `;
+        } else {
+          row.innerHTML = `
+            <span>
+              <strong style="color:${s.color}">#${num++} ${s.short}</strong>
+              <span style="color:var(--muted); margin-left:6px;">Lv.${s.level} · ${s.rpm}rpm</span>
+            </span>
+            <span style="font-variant-numeric:tabular-nums;">
+              ${s.cumDistKm.toFixed(2)} km <small style="color:var(--muted)">(+${s.distKm.toFixed(2)})</small>
+            </span>
+          `;
+        }
+        list.appendChild(row);
+      });
+    }
+
+    function drawElevationProfile() {
+      const svg = el('elevationSvg');
+      const W = 360, H = 68, padY = 12;
+      const rideSegs = course.filter(s => s.kind === 'ride');
+      const totalDist = rideSegs[rideSegs.length - 1].cumDistKm;
+
+      // 고도 포인트 계산
+      let pts = [{ x: 0, elev: 0, segIdx: -1 }];
+      let elev = 0;
+      course.forEach((s, idx) => {
+        if (s.kind === 'ride') {
+          elev += s.slope * s.distKm * 10;
+          pts.push({ x: (s.cumDistKm / totalDist) * W, elev, segIdx: idx, color: s.color });
+        }
+      });
+
+      const minE = Math.min(...pts.map(p => p.elev));
+      const maxE = Math.max(...pts.map(p => p.elev));
+      const range = Math.max(1, maxE - minE);
+
+      const mapY = (e) => H - padY - ((e - minE) / range) * (H - padY * 2);
+
+      let svgHtml = '';
+
+      // 안개 모드이면서 주행 중이면 미래 구간은 흐리게/숨김 처리
+      for (let i = 1; i < pts.length; i++) {
+        const p1 = pts[i - 1];
+        const p2 = pts[i];
+        const y1 = mapY(p1.elev);
+        const y2 = mapY(p2.elev);
+
+        const isPast = isRiding && p2.segIdx < currentIdx;
+        const isCurrent = isRiding && p2.segIdx === currentIdx;
+        const isHiddenFuture = isRiding && fogMode && p2.segIdx > currentIdx;
+
+        const fillOpacity = isHiddenFuture ? 0.08 : (isCurrent ? 0.65 : (isPast ? 0.45 : 0.25));
+        const strokeColor = isHiddenFuture ? '#475569' : p2.color;
+        const strokeWidth = isCurrent ? 3 : 2;
+
+        svgHtml += `
+          <polygon points="${p1.x},${H} ${p1.x},${y1} ${p2.x},${y2} ${p2.x},${H}"
+            fill="${strokeColor}" fill-opacity="${fillOpacity}" />
+          <line x1="${p1.x}" y1="${y1}" x2="${p2.x}" y2="${y2}"
+            stroke="${strokeColor}" stroke-width="${strokeWidth}" />
+        `;
+      }
+
+      // 신호등 위치 표시
+      course.forEach((s, idx) => {
+        if (s.kind === 'signal') {
+          if (isRiding && fogMode && idx > currentIdx) return;
+          const sx = (s.cumDistKm / totalDist) * W;
+          svgHtml += `<line x1="${sx}" y1="0" x2="${sx}" y2="${H}" stroke="#ef4444" stroke-dasharray="3,3" stroke-width="1.2" opacity="0.7" />`;
+        }
+      });
+
+      // 현재 위치 점
+      if (isRiding && currentIdx < course.length) {
+        const curSeg = course[currentIdx];
+        let curPt = pts.find(p => p.segIdx === currentIdx);
+        if (!curPt && curSeg.kind === 'signal') {
+          // 직전 주행 구간의 끝점
+          curPt = pts.find(p => p.segIdx === currentIdx - 1) || pts[0];
+        }
+        if (curPt) {
+          const cy = mapY(curPt.elev);
+          svgHtml += `<circle cx="${curPt.x}" cy="${cy}" r="5" fill="#ffffff" stroke="#0f172a" stroke-width="2" />`;
+        }
+      }
+
+      svg.innerHTML = svgHtml;
+    }
+
+    // ====== 5. 오디오 (효과음 + 음성 안내) ======
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playBeep(freq = 660, duration = 0.12, type = 'sine') {
+      if (!soundEnabled) return;
+      try {
+        initAudio();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function speak(text) {
+      if (!soundEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'ko-KR';
+        utter.rate = 1.05;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    // ====== 6. 화면 꺼짐 방지 (Wake Lock) ======
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) {}
+    }
+    function releaseWakeLock() {
+      if (wakeLock) {
+        wakeLock.release().catch(() => {});
+        wakeLock = null;
+      }
+    }
+
+    // ====== 7. 주행 로직 ======
+    function startRide() {
+      initAudio();
+      requestWakeLock();
+
+      fogMode = el('fogModeCheck').checked;
+      isRiding = true;
+      isPaused = false;
+      currentIdx = 0;
+      elapsedSec = 0;
+      redStopsCount = 0;
+
+      el('setupScreen').classList.add('hidden');
+      el('finishScreen').classList.add('hidden');
+      el('rideScreen').classList.remove('hidden');
+      el('btnPause').classList.remove('hidden');
+      el('btnReset').classList.remove('hidden');
+
+      startMainTimer();
+      loadCurrentSegment();
+    }
+
+    function startMainTimer() {
+      clearInterval(mainInterval);
+      mainInterval = setInterval(() => {
+        if (!isPaused) {
+          elapsedSec++;
+          el('totalTimer').textContent = formatTime(elapsedSec);
+        }
+      }, 1000);
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function loadCurrentSegment() {
+      clearInterval(signalInterval);
+      isSignalActive = false;
+
+      if (currentIdx >= course.length) {
+        finishRide();
+        return;
+      }
+
+      const seg = course[currentIdx];
+      drawElevationProfile();
+
+      const rideTotalCount = course.filter(s => s.kind === 'ride').length;
+      const doneRideCount = course.slice(0, currentIdx + 1).filter(s => s.kind === 'ride').length;
+      el('progressText').textContent = seg.kind === 'signal'
+        ? `교차로 신호등`
+        : `진행 중: ${doneRideCount} / ${rideTotalCount} 구간`;
+
+      if (seg.kind === 'signal') {
+        handleSignalCheckpoint();
+        return;
+      }
+
+      // 일반 주행 화면 표시
+      el('signalContent').classList.add('hidden');
+      el('ridingContent').classList.remove('hidden');
+
+      const card = el('rideCard');
+      card.style.borderColor = seg.color;
+      card.style.backgroundColor = 'var(--card)';
+
+      const badge = el('terrainBadge');
+      badge.textContent = seg.name;
+      badge.style.backgroundColor = seg.color;
+
+      el('curLevel').textContent = seg.level;
+      el('curRpm').textContent = seg.rpm;
+      el('targetOdo').textContent = seg.cumDistKm.toFixed(2);
+      el('segInfo').textContent = `이번 구간 +${seg.distKm.toFixed(2)} km (예상 약 ${seg.estMin.toFixed(1)}분)`;
+
+      // 다음 구간 미리보기
+      const nextSeg = course[currentIdx + 1];
+      if (!nextSeg) {
+        el('nextPreview').textContent = '다음: 🏁 결승선 (완주!)';
+      } else if (fogMode) {
+        el('nextPreview').textContent = '🌫️ 안개 모드: 다음 구간은 도달 시 공개됩니다';
+      } else if (nextSeg.kind === 'signal') {
+        el('nextPreview').textContent = '다음: 🚦 국도 교차로 신호등';
+      } else {
+        el('nextPreview').textContent = `다음: ${nextSeg.short} (Lv.${nextSeg.level} · ${nextSeg.rpm} RPM)`;
+      }
+
+      playBeep(700, 0.12);
+      speak(`${seg.name}. ${seg.level}레벨, ${seg.rpm} 알피엠. 목표 거리 ${seg.cumDistKm.toFixed(2)} 킬로미터.`);
+    }
+
+    function handleSignalCheckpoint() {
+      // 70% 확률 빨간불(휴식), 30% 확률 초록불(바로 통과)
+      const isRed = Math.random() < 0.7;
+
+      el('ridingContent').classList.add('hidden');
+      el('signalContent').classList.remove('hidden');
+      isSignalActive = true;
+
+      const lightR = el('lightRed');
+      const lightY = el('lightYellow');
+      const lightG = el('lightGreen');
+      lightR.classList.remove('on');
+      lightY.classList.remove('on');
+      lightG.classList.remove('on');
+
+      if (!isRed) {
+        // 초록불! 바로 통과
+        el('rideCard').style.borderColor = 'var(--signal-green)';
+        lightG.classList.add('on');
+        el('signalTimer').textContent = '초록불!';
+        el('signalTip').textContent = '운이 좋네요! 신호 대기 없이 그대로 통과합니다.';
+        playBeep(880, 0.15);
+        setTimeout(() => playBeep(1100, 0.2), 140);
+        speak('교차로 초록불입니다! 멈추지 말고 그대로 통과하세요.');
+
+        setTimeout(() => {
+          if (isSignalActive) {
+            currentIdx++;
+            loadCurrentSegment();
+          }
+        }, 2800);
+        return;
+      }
+
+      // 빨간불 대기 (35 ~ 50초 랜덤)
+      redStopsCount++;
+      signalRemaining = 35 + Math.floor(Math.random() * 16);
+      el('rideCard').style.borderColor = 'var(--signal-red)';
+      lightR.classList.add('on');
+      el('signalTimer').textContent = `${signalRemaining}초`;
+      el('signalTip').textContent = '물 한 모금 마시고 안장에서 엉덩이를 잠깐 떼어주세요.';
+
+      playBeep(400, 0.25, 'triangle');
+      speak(`교차로 빨간불입니다. ${signalRemaining}초간 쉬면서 물을 마시고 엉덩이를 잠깐 떼어주세요.`);
+
+      signalInterval = setInterval(() => {
+        if (isPaused) return;
+        signalRemaining--;
+        el('signalTimer').textContent = `${signalRemaining}초`;
+
+        if (signalRemaining === 6) {
+          lightR.classList.remove('on');
+          lightY.classList.add('on');
+          el('rideCard').style.borderColor = 'var(--signal-yellow)';
+          el('signalTip').textContent = '출발 준비! 무릎 보호를 위해 저항을 1~2단계 낮춰 가볍게 출발하세요.';
+          playBeep(600, 0.15);
+          speak('곧 출발합니다. 저항을 가볍게 낮추고 출발을 준비하세요.');
+        } else if (signalRemaining <= 3 && signalRemaining > 0) {
+          playBeep(550, 0.08);
+        } else if (signalRemaining <= 0) {
+          clearInterval(signalInterval);
+          lightY.classList.remove('on');
+          lightG.classList.add('on');
+          playBeep(950, 0.25);
+          currentIdx++;
+          loadCurrentSegment();
+        }
+      }, 1000);
+    }
+
+    function nextSegment() {
+      if (tapCooldown || isPaused) return;
+
+      // 오터치 방지 1.2초 쿨타임
+      tapCooldown = true;
+      el('rideCard').classList.add('cooldown');
+      setTimeout(() => {
+        tapCooldown = false;
+        el('rideCard').classList.remove('cooldown');
+      }, 1200);
+
+      clearInterval(signalInterval);
+      currentIdx++;
+      loadCurrentSegment();
+    }
+
+    function prevSegment() {
+      if (currentIdx <= 0) return;
+      clearInterval(signalInterval);
+      currentIdx--;
+      // 직전이 신호등이면 그 전 주행 구간으로 복구
+      if (course[currentIdx].kind === 'signal' && currentIdx > 0) {
+        currentIdx--;
+      }
+      loadCurrentSegment();
+    }
+
+    function finishRide() {
+      isRiding = false;
+      clearInterval(mainInterval);
+      clearInterval(signalInterval);
+      releaseWakeLock();
+
+      const rideSegs = course.filter(s => s.kind === 'ride');
+      const totalDist = rideSegs[rideSegs.length - 1].cumDistKm.toFixed(2);
+
+      el('rideScreen').classList.add('hidden');
+      el('btnPause').classList.add('hidden');
+      el('finishScreen').classList.remove('hidden');
+
+      el('finTime').textContent = formatTime(elapsedSec);
+      el('finDist').textContent = `${totalDist} km`;
+      el('finStops').textContent = `${redStopsCount}회`;
+      el('progressText').textContent = '완주 완료!';
+
+      playBeep(660, 0.12);
+      setTimeout(() => playBeep(880, 0.12), 140);
+      setTimeout(() => playBeep(1046, 0.3), 280);
+      speak(`30분 국도 투어를 완주했습니다. 총 주행 거리 ${totalDist} 킬로미터, 수고하셨습니다.`);
+    }
+
+    function resetToSetup() {
+      isRiding = false;
+      isPaused = false;
+      clearInterval(mainInterval);
+      clearInterval(signalInterval);
+      releaseWakeLock();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+      el('totalTimer').textContent = '00:00';
+      el('btnPause').textContent = '⏸ 일시정지';
+      el('btnPause').classList.add('hidden');
+      el('btnReset').classList.add('hidden');
+      el('rideScreen').classList.add('hidden');
+      el('finishScreen').classList.add('hidden');
+      el('setupScreen').classList.remove('hidden');
+
+      drawElevationProfile();
+    }
+
+    // ====== 8. 이벤트 바인딩 ======
+    el('btnRegen').addEventListener('click', generateNationalRoadCourse);
+    el('btnStart').addEventListener('click', startRide);
+    el('rideCard').addEventListener('click', nextSegment);
+    el('btnPrev').addEventListener('click', (e) => {
+      e.stopPropagation();
+      prevSegment();
+    });
+    el('btnReset').addEventListener('click', () => {
+      if (confirm('현재 주행을 종료하고 처음으로 돌아갈까요?')) resetToSetup();
+    });
+    el('btnRestart').addEventListener('click', () => {
+      resetToSetup();
+      generateNationalRoadCourse();
+    });
+
+    el('btnPause').addEventListener('click', () => {
+      isPaused = !isPaused;
+      el('btnPause').textContent = isPaused ? '▶ 재개' : '⏸ 일시정지';
+      el('btnPause').classList.toggle('active', is
