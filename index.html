@@ -1060,4 +1060,17 @@
     el('btnPause').addEventListener('click', () => {
       isPaused = !isPaused;
       el('btnPause').textContent = isPaused ? '▶ 재개' : '⏸ 일시정지';
-      el('btnPause').classList.toggle('active', is
+      el('btnPause').classList.toggle('active', isPaused);
+    });
+
+    el('btnSound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      el('btnSound').textContent = soundEnabled ? '🔊 음성 ON' : '🔇 음소거';
+      el('btnSound').classList.toggle('active', soundEnabled);
+    });
+
+    // 초기화
+    generateNationalRoadCourse();
+  </script>
+</body>
+</html>
