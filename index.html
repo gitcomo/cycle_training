@@ -333,6 +333,35 @@
       gap: 10px;
     }
 
+    /* 30초 자동 어두워짐 (OLED 절전) 오버레이 */
+    #dimOverlay {
+      position: fixed;
+      inset: 0;
+      background-color: #000000;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 24px;
+      cursor: pointer;
+    }
+
+    .dim-odo {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #2a2a2a;
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 10px;
+    }
+
+    .dim-hint {
+      font-size: 0.9rem;
+      color: #222222;
+      line-height: 1.5;
+    }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -361,7 +390,7 @@
       <div>
         <h2 style="margin:0 0 4px 0; font-size:1.3rem;">🛣️ 30분 국도 투어 랜덤 코스</h2>
         <p style="margin:0; font-size:0.85rem; color:var(--muted);">
-          80 RPM 2분 = 680m 기준 · 무릎 안전 토크 밴드(Lv.3~8)
+          80 RPM 2분 = 680m 기준 · 30초 미터치 시 자동 절전
         </p>
 
         <div class="course-summary">
@@ -420,7 +449,7 @@
 
           <div class="next-preview" id="nextPreview">다음 구간: -</div>
 
-          <div class="tap-hint" id="tapHint">목표 거리 도달 시 화면 아무 곳이나 터치 ▶</div>
+          <div class="tap-hint" id="tapHint">목표 거리 도달 시 화면 터치 ▶</div>
         </div>
 
         <!-- 신호 대기 콘텐츠 -->
@@ -473,10 +502,16 @@
     </section>
   </main>
 
+  <!-- 30초 자동 어두워짐 절전 오버레이 -->
+  <div id="dimOverlay" class="hidden">
+    <div class="dim-odo" id="dimOdoText">목표 0.00 km</div>
+    <div class="dim-hint">절전 주행 중<br>터치하면 화면이 밝아집니다</div>
+  </div>
+
   <script>
     // ====== 1. 자전거 물리 보정 & 지형 정의 ======
-    // 80 RPM * 2분 = 680m => 1회전당 4.25m
-    const METERS_PER_REV = 680 / (80 * 2); // 4.25
+    const METERS_PER_REV = 680 / (80 * 2); // 4.25m/rev
+    const DIM_DELAY_MS = 30000;            // 30초 후 화면 어두워짐
 
     const TERRAINS = {
       flat: {
@@ -523,6 +558,7 @@
     let isRiding = false;
     let isPaused = false;
     let isSignalActive = false;
+    let isDimmed = false;
     let soundEnabled = true;
     let fogMode = false;
     let tapCooldown = false;
@@ -530,13 +566,13 @@
     let elapsedSec = 0;
     let mainInterval = null;
     let signalInterval = null;
+    let dimTimer = null;
     let signalRemaining = 0;
     let redStopsCount = 0;
 
     let audioCtx = null;
     let wakeLock = null;
 
-    // DOM 요소
     const el = (id) => document.getElementById(id);
 
     // ====== 3. 국도 랜덤 코스 생성기 (약 30분 목표) ======
@@ -545,7 +581,6 @@
       let totalMin = 0;
       let cumDistKm = 0;
 
-      // 헬퍼: 구간 추가 (거리는 0.05km 단위로 깔끔하게 반올림)
       function addRideSegment(typeKey, minutes) {
         const t = TERRAINS[typeKey];
         const rawMeters = t.rpm * METERS_PER_REV * minutes;
@@ -570,7 +605,6 @@
       }
 
       function addSignal() {
-        // 신호등 체크포인트 (빨간불 걸릴 경우 평균 40초 휴식 가정)
         totalMin += 0.65;
         segs.push({
           kind: 'signal',
@@ -580,15 +614,12 @@
         });
       }
 
-      // 1) 워밍업 평지 (2.5분)
       addRideSegment('flat', 2.5);
 
-      // 2) 메인 국도 구간 (~25분까지 채우기, 10분/20분 부근에 교차로 배치)
       let lastType = 'flat';
       let signal1Added = false;
       let signal2Added = false;
 
-      // 자연스러운 국도 지형 전이 확률표
       const transitions = {
         flat:     ['gentle', 'gentle', 'flat', 'moderate', 'downhill'],
         gentle:   ['moderate', 'flat', 'downhill', 'flat'],
@@ -597,16 +628,13 @@
       };
 
       while (totalMin < 27.2) {
-        // 약 9~11분 경과 시 첫 번째 교차로
         if (!signal1Added && totalMin >= 9.0 && lastType !== 'moderate') {
           addSignal();
           signal1Added = true;
-          // 신호 후엔 평지나 얕은 경사로 출발
           addRideSegment('flat', 2.0);
           lastType = 'flat';
           continue;
         }
-        // 약 19~21분 경과 시 두 번째 교차로
         if (!signal2Added && totalMin >= 18.5 && lastType !== 'moderate') {
           addSignal();
           signal2Added = true;
@@ -618,14 +646,12 @@
         const candidates = transitions[lastType];
         const nextType = candidates[Math.floor(Math.random() * candidates.length)];
 
-        // 지형별 적절한 지속 시간 (국도 느낌: 1.5 ~ 3.5분)
         let dur = 2.0;
-        if (nextType === 'flat') dur = 2.0 + Math.random() * 1.5;        // 2.0 ~ 3.5분
-        else if (nextType === 'gentle') dur = 1.8 + Math.random() * 1.2; // 1.8 ~ 3.0분
-        else if (nextType === 'moderate') dur = 1.5 + Math.random() * 0.8; // 1.5 ~ 2.3분
-        else if (nextType === 'downhill') dur = 1.5 + Math.random() * 1.0; // 1.5 ~ 2.5분
+        if (nextType === 'flat') dur = 2.0 + Math.random() * 1.5;
+        else if (nextType === 'gentle') dur = 1.8 + Math.random() * 1.2;
+        else if (nextType === 'moderate') dur = 1.5 + Math.random() * 0.8;
+        else if (nextType === 'downhill') dur = 1.5 + Math.random() * 1.0;
 
-        // 남은 시간이 적으면 맞춤
         if (totalMin + dur > 28.0) {
           dur = Math.max(1.2, 28.0 - totalMin);
         }
@@ -634,7 +660,6 @@
         lastType = nextType;
       }
 
-      // 3) 쿨다운 마무리 (내리막 또는 평지 2분)
       addRideSegment('flat', 2.0);
 
       course = segs;
@@ -687,7 +712,6 @@
       const rideSegs = course.filter(s => s.kind === 'ride');
       const totalDist = rideSegs[rideSegs.length - 1].cumDistKm;
 
-      // 고도 포인트 계산
       let pts = [{ x: 0, elev: 0, segIdx: -1 }];
       let elev = 0;
       course.forEach((s, idx) => {
@@ -705,7 +729,6 @@
 
       let svgHtml = '';
 
-      // 안개 모드이면서 주행 중이면 미래 구간은 흐리게/숨김 처리
       for (let i = 1; i < pts.length; i++) {
         const p1 = pts[i - 1];
         const p2 = pts[i];
@@ -728,7 +751,6 @@
         `;
       }
 
-      // 신호등 위치 표시
       course.forEach((s, idx) => {
         if (s.kind === 'signal') {
           if (isRiding && fogMode && idx > currentIdx) return;
@@ -737,12 +759,10 @@
         }
       });
 
-      // 현재 위치 점
       if (isRiding && currentIdx < course.length) {
         const curSeg = course[currentIdx];
         let curPt = pts.find(p => p.segIdx === currentIdx);
         if (!curPt && curSeg.kind === 'signal') {
-          // 직전 주행 구간의 끝점
           curPt = pts.find(p => p.segIdx === currentIdx - 1) || pts[0];
         }
         if (curPt) {
@@ -756,11 +776,15 @@
 
     // ====== 5. 오디오 (효과음 + 음성 안내) ======
     function initAudio() {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {
+        console.warn('오디오 초기화 건너뜀:', e);
       }
     }
 
@@ -792,18 +816,61 @@
       } catch (e) {}
     }
 
-    // ====== 6. 화면 꺼짐 방지 (Wake Lock) ======
+    // ====== 6. 화면 꺼짐 방지 (Wake Lock) & 30초 자동 절전 ======
     async function requestWakeLock() {
       try {
-        if ('wakeLock' in navigator) {
+        if ('wakeLock' in navigator && !wakeLock) {
           wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+          });
         }
       } catch (e) {}
     }
+
     function releaseWakeLock() {
       if (wakeLock) {
         wakeLock.release().catch(() => {});
         wakeLock = null;
+      }
+    }
+
+    // 다른 앱 전환 후 돌아왔을 때 Wake Lock 자동 복구
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && isRiding) {
+        requestWakeLock();
+      }
+    });
+
+    function clearDimTimer() {
+      if (dimTimer) {
+        clearTimeout(dimTimer);
+        dimTimer = null;
+      }
+    }
+
+    function enterDimMode() {
+      if (!isRiding) return;
+      isDimmed = true;
+      const seg = course[currentIdx];
+      if (seg) {
+        el('dimOdoText').textContent = seg.kind === 'signal'
+          ? `신호 대기 중`
+          : `목표 ${seg.cumDistKm.toFixed(2)} km`;
+      }
+      el('dimOverlay').classList.remove('hidden');
+    }
+
+    function exitDimMode() {
+      isDimmed = false;
+      el('dimOverlay').classList.add('hidden');
+      resetDimTimer();
+    }
+
+    function resetDimTimer() {
+      clearDimTimer();
+      if (isRiding) {
+        dimTimer = setTimeout(enterDimMode, DIM_DELAY_MS);
       }
     }
 
@@ -854,6 +921,9 @@
         return;
       }
 
+      // 새 구간 진입 시 화면을 밝히고 30초 타이머 리셋
+      exitDimMode();
+
       const seg = course[currentIdx];
       drawElevationProfile();
 
@@ -868,7 +938,6 @@
         return;
       }
 
-      // 일반 주행 화면 표시
       el('signalContent').classList.add('hidden');
       el('ridingContent').classList.remove('hidden');
 
@@ -885,7 +954,6 @@
       el('targetOdo').textContent = seg.cumDistKm.toFixed(2);
       el('segInfo').textContent = `이번 구간 +${seg.distKm.toFixed(2)} km (예상 약 ${seg.estMin.toFixed(1)}분)`;
 
-      // 다음 구간 미리보기
       const nextSeg = course[currentIdx + 1];
       if (!nextSeg) {
         el('nextPreview').textContent = '다음: 🏁 결승선 (완주!)';
@@ -902,7 +970,6 @@
     }
 
     function handleSignalCheckpoint() {
-      // 70% 확률 빨간불(휴식), 30% 확률 초록불(바로 통과)
       const isRed = Math.random() < 0.7;
 
       el('ridingContent').classList.add('hidden');
@@ -917,7 +984,6 @@
       lightG.classList.remove('on');
 
       if (!isRed) {
-        // 초록불! 바로 통과
         el('rideCard').style.borderColor = 'var(--signal-green)';
         lightG.classList.add('on');
         el('signalTimer').textContent = '초록불!';
@@ -935,7 +1001,6 @@
         return;
       }
 
-      // 빨간불 대기 (35 ~ 50초 랜덤)
       redStopsCount++;
       signalRemaining = 35 + Math.floor(Math.random() * 16);
       el('rideCard').style.borderColor = 'var(--signal-red)';
@@ -952,6 +1017,7 @@
         el('signalTimer').textContent = `${signalRemaining}초`;
 
         if (signalRemaining === 6) {
+          exitDimMode(); // 출발 준비 시 화면 자동 밝힘
           lightR.classList.remove('on');
           lightY.classList.add('on');
           el('rideCard').style.borderColor = 'var(--signal-yellow)';
@@ -972,9 +1038,8 @@
     }
 
     function nextSegment() {
-      if (tapCooldown || isPaused) return;
+      if (isDimmed || tapCooldown || isPaused) return;
 
-      // 오터치 방지 1.2초 쿨타임
       tapCooldown = true;
       el('rideCard').classList.add('cooldown');
       setTimeout(() => {
@@ -991,7 +1056,6 @@
       if (currentIdx <= 0) return;
       clearInterval(signalInterval);
       currentIdx--;
-      // 직전이 신호등이면 그 전 주행 구간으로 복구
       if (course[currentIdx].kind === 'signal' && currentIdx > 0) {
         currentIdx--;
       }
@@ -1000,6 +1064,10 @@
 
     function finishRide() {
       isRiding = false;
+      clearDimTimer();
+      el('dimOverlay').classList.add('hidden');
+      isDimmed = false;
+
       clearInterval(mainInterval);
       clearInterval(signalInterval);
       releaseWakeLock();
@@ -1025,6 +1093,10 @@
     function resetToSetup() {
       isRiding = false;
       isPaused = false;
+      clearDimTimer();
+      el('dimOverlay').classList.add('hidden');
+      isDimmed = false;
+
       clearInterval(mainInterval);
       clearInterval(signalInterval);
       releaseWakeLock();
@@ -1045,25 +1117,41 @@
     el('btnRegen').addEventListener('click', generateNationalRoadCourse);
     el('btnStart').addEventListener('click', startRide);
     el('rideCard').addEventListener('click', nextSegment);
+
+    // 어두운 화면 터치 시: 다음 구간으로 넘어가지 않고 화면만 밝힘
+    el('dimOverlay').addEventListener('click', (e) => {
+      e.stopPropagation();
+      exitDimMode();
+      // 화면이 켜진 직후 실수로 바로 다음 구간 넘어가는 것 방지 (0.35초)
+      tapCooldown = true;
+      setTimeout(() => { tapCooldown = false; }, 350);
+    });
+
     el('btnPrev').addEventListener('click', (e) => {
       e.stopPropagation();
+      resetDimTimer();
       prevSegment();
     });
+
     el('btnReset').addEventListener('click', () => {
+      resetDimTimer();
       if (confirm('현재 주행을 종료하고 처음으로 돌아갈까요?')) resetToSetup();
     });
+
     el('btnRestart').addEventListener('click', () => {
       resetToSetup();
       generateNationalRoadCourse();
     });
 
     el('btnPause').addEventListener('click', () => {
+      resetDimTimer();
       isPaused = !isPaused;
       el('btnPause').textContent = isPaused ? '▶ 재개' : '⏸ 일시정지';
       el('btnPause').classList.toggle('active', isPaused);
     });
 
     el('btnSound').addEventListener('click', () => {
+      resetDimTimer();
       soundEnabled = !soundEnabled;
       el('btnSound').textContent = soundEnabled ? '🔊 음성 ON' : '🔇 음소거';
       el('btnSound').classList.toggle('active', soundEnabled);
